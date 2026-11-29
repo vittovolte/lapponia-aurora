@@ -1,0 +1,1247 @@
+<!DOCTYPE html>
+<html lang="it" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lapponia — Itinerario Aurora Boreale (Ven 26 – Lun 1)</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts: Inter & Plus Jakarta Sans -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Leaflet CSS per mappa interattiva -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            display: ['Plus Jakarta Sans', 'Inter', 'sans-serif'],
+          },
+          colors: {
+            arctic: {
+              950: '#060c18',
+              900: '#0b1426',
+              800: '#12203b',
+              700: '#1d3257',
+            },
+            aurora: {
+              400: '#34d399',
+              500: '#10b981',
+              600: '#059669',
+              violet: '#818cf8',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    body {
+      background-color: #060c18;
+      color: #f8fafc;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* Sfumatura boreale sottile */
+    .aurora-hero-bg {
+      background:
+        radial-gradient(ellipse 80% 50% at 50% -10%, rgba(16, 185, 129, 0.22), transparent 70%),
+        radial-gradient(ellipse 60% 45% at 85% 15%, rgba(99, 102, 241, 0.18), transparent 65%),
+        radial-gradient(ellipse 55% 40% at 15% 20%, rgba(56, 189, 248, 0.14), transparent 65%),
+        #060c18;
+    }
+
+    /* Stili mappa Leaflet in tema notturno artico */
+    #lapland-map {
+      width: 100%;
+      height: 100%;
+      min-height: 360px;
+      z-index: 1;
+      background: #0b1426;
+      border-radius: 1rem;
+    }
+
+    .leaflet-popup-content-wrapper,
+    .leaflet-popup-tip {
+      background-color: #0f1c33 !important;
+      color: #f1f5f9 !important;
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 0.75rem !important;
+    }
+
+    .leaflet-popup-close-button {
+      color: #94a3b8 !important;
+    }
+
+    .custom-marker {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 30px;
+      height: 30px;
+      border-radius: 9999px;
+      font-weight: 700;
+      font-size: 12px;
+      color: #060c18;
+      border: 2px solid #ffffff;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
+    }
+
+    /* Scrollbar discreta su desktop */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #060c18;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #1e293b;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #334155;
+    }
+  </style>
+</head>
+<body class="aurora-hero-bg min-h-screen flex flex-col">
+
+  <!-- Banner Notifiche / Avvisi (sostituisce alert/confirm) -->
+  <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- Top Header -->
+  <header class="sticky top-0 z-40 backdrop-blur-xl bg-arctic-950/85 border-b border-slate-800/80">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-400/20 to-indigo-500/20 border border-emerald-400/40 flex items-center justify-center shrink-0">
+          <i data-lucide="sparkles" class="w-5 h-5 text-emerald-400"></i>
+        </div>
+        <div class="truncate">
+          <h1 class="font-display font-bold text-base sm:text-lg text-white truncate">Lapponia Aurora Tracker</h1>
+          <p class="text-xs text-slate-400 truncate">Ven 26 – Lun 1 · 3 notti · Rovaniemi → Inari → Pyhä-Luosto</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <button
+          id="share-btn"
+          type="button"
+          class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 active:scale-[0.98] border border-emerald-400/40 text-emerald-300 text-xs sm:text-sm font-medium transition cursor-pointer"
+          aria-label="Condividi itinerario"
+        >
+          <i data-lucide="share-2" class="w-4 h-4"></i>
+          <span class="hidden sm:inline">Condividi</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Barra di navigazione sezioni (mobile & desktop) -->
+    <nav class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 overflow-x-auto no-scrollbar">
+      <div class="flex items-center gap-1 sm:gap-2 py-2 text-xs sm:text-sm font-medium" id="main-tabs">
+        <button data-tab="overview" class="tab-btn px-3.5 py-2 rounded-xl whitespace-nowrap transition cursor-pointer bg-emerald-500 text-slate-950 font-semibold">
+          Percorso & Mappa
+        </button>
+        <button data-tab="days" class="tab-btn px-3.5 py-2 rounded-xl whitespace-nowrap transition cursor-pointer text-slate-300 hover:bg-slate-800/70">
+          Giorno per Giorno
+        </button>
+        <button data-tab="stays" class="tab-btn px-3.5 py-2 rounded-xl whitespace-nowrap transition cursor-pointer text-slate-300 hover:bg-slate-800/70">
+          Alloggi & Cene
+        </button>
+        <button data-tab="car" class="tab-btn px-3.5 py-2 rounded-xl whitespace-nowrap transition cursor-pointer text-slate-300 hover:bg-slate-800/70">
+          Auto & Guida 4x4
+        </button>
+        <button data-tab="experiences" class="tab-btn px-3.5 py-2 rounded-xl whitespace-nowrap transition cursor-pointer text-slate-300 hover:bg-slate-800/70">
+          Visite & Extra
+        </button>
+        <button data-tab="checklist" class="tab-btn px-3.5 py-2 rounded-xl whitespace-nowrap transition cursor-pointer text-slate-300 hover:bg-slate-800/70">
+          Checklist
+        </button>
+      </div>
+    </nav>
+  </header>
+
+  <!-- Contenuto Principale -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-8">
+
+    <!-- Riepilogo Rapido in Alto (sempre visibile) -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      <div class="rounded-2xl bg-arctic-900/80 border border-slate-800/90 p-4 flex flex-col justify-between">
+        <div class="flex items-center justify-between text-slate-400 text-xs mb-1">
+          <span>Voli & Auto</span>
+          <i data-lucide="plane" class="w-4 h-4 text-sky-400"></i>
+        </div>
+        <div class="font-display font-bold text-sm sm:text-base text-white">Arrivo 11:50 · Partenza 22:05</div>
+        <div class="text-xs text-slate-400 mt-1">Noleggio Ven 12:30 – Lun 19:30 (4 gg)</div>
+      </div>
+
+      <div class="rounded-2xl bg-arctic-900/80 border border-slate-800/90 p-4 flex flex-col justify-between">
+        <div class="flex items-center justify-between text-slate-400 text-xs mb-1">
+          <span>Alloggi (3 notti · 2 pax)</span>
+          <i data-lucide="bed-double" class="w-4 h-4 text-emerald-400"></i>
+        </div>
+        <div class="font-display font-bold text-sm sm:text-base text-white">293 € + 355 € = 648 €</div>
+        <div class="text-xs text-emerald-300/90 mt-1">2 notti Huskies Farm + 1 notte Pyhä Igloos</div>
+      </div>
+
+      <div class="rounded-2xl bg-arctic-900/80 border border-slate-800/90 p-4 flex flex-col justify-between">
+        <div class="flex items-center justify-between text-slate-400 text-xs mb-1">
+          <span>Distanza Stradale</span>
+          <i data-lucide="route" class="w-4 h-4 text-indigo-400"></i>
+        </div>
+        <div class="font-display font-bold text-sm sm:text-base text-white">~850+ km totali</div>
+        <div class="text-xs text-slate-400 mt-1">E75 verso nord, poi discesa a Pyhä & RVN</div>
+      </div>
+
+      <div class="rounded-2xl bg-arctic-900/80 border border-slate-800/90 p-4 flex flex-col justify-between">
+        <div class="flex items-center justify-between text-slate-400 text-xs mb-1">
+          <span>Finestra Aurora</span>
+          <i data-lucide="moon-star" class="w-4 h-4 text-amber-300"></i>
+        </div>
+        <div class="font-display font-bold text-sm sm:text-base text-white">Sere buie fino ~00:00</div>
+        <div class="text-xs text-slate-400 mt-1">Luna calante / sorge verso mezzanotte</div>
+      </div>
+    </section>
+
+    <!-- SEZIONE 1: PERCORSO & MAPPA COMPLETA -->
+    <section id="section-overview" class="tab-section space-y-6">
+      <div class="rounded-3xl bg-arctic-900/75 border border-slate-800/90 p-4 sm:p-6">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-4">
+          <div>
+            <h2 class="font-display font-bold text-xl sm:text-2xl text-white">Mappa Interattiva dell'Itinerario</h2>
+            <p class="text-xs sm:text-sm text-slate-400 mt-0.5">
+              Filtra per giornata o clicca sui marker per aprire coordinate e indicazioni in Google Maps.
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5" id="map-filter-buttons">
+            <button data-map-day="all" class="map-filter-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-500 text-slate-950 cursor-pointer">
+              Tutto il percorso
+            </button>
+            <button data-map-day="1" class="map-filter-btn px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-800 text-slate-200 hover:bg-slate-700 cursor-pointer">
+              Ven 26
+            </button>
+            <button data-map-day="2" class="map-filter-btn px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-800 text-slate-200 hover:bg-slate-700 cursor-pointer">
+              Sab 27
+            </button>
+            <button data-map-day="3" class="map-filter-btn px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-800 text-slate-200 hover:bg-slate-700 cursor-pointer">
+              Dom 28
+            </button>
+            <button data-map-day="4" class="map-filter-btn px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-800 text-slate-200 hover:bg-slate-700 cursor-pointer">
+              Lun 1
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+          <div class="lg:col-span-8 min-h-[380px] sm:min-h-[460px] rounded-2xl overflow-hidden border border-slate-800 relative">
+            <div id="lapland-map"></div>
+          </div>
+
+          <div class="lg:col-span-4 flex flex-col justify-between gap-3 bg-arctic-950/60 border border-slate-800/80 rounded-2xl p-4">
+            <div>
+              <h3 class="font-display font-semibold text-sm uppercase tracking-wider text-slate-400 mb-3">
+                Tappe & Punti Chiave
+              </h3>
+              <div id="map-waypoints-list" class="space-y-2.5 max-h-[360px] overflow-y-auto pr-1"></div>
+            </div>
+
+            <div class="pt-3 border-t border-slate-800/80 text-xs text-slate-400 space-y-1">
+              <p class="text-slate-300 font-medium flex items-center gap-1.5">
+                <i data-lucide="info" class="w-3.5 h-3.5 text-emerald-400"></i>
+                Nota sui tempi di guida invernali
+              </p>
+              <p>I tempi indicati considerano fondo innevato/ghiacciato tipico della E75 e strade secondarie in Lapponia.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Riepilogo Sintetico del Percorso -->
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="rounded-2xl bg-arctic-900/70 border border-slate-800 p-5">
+          <span class="text-xs font-semibold uppercase tracking-wider text-emerald-400">Giorno 1 · Ven 26</span>
+          <h4 class="font-display font-bold text-lg text-white mt-1">Rovaniemi → Nord (Inari)</h4>
+          <p class="text-xs text-slate-300 mt-2 leading-relaxed">
+            Atterraggio 11:50, ritiro SUV 12:30, supermercato a Rovaniemi, ~350 km sulla E75 con sosta a Sodankylä. Tramonto ~16:30, arrivo ~18:00 alla baita sul lago a nord di Inari.
+          </p>
+        </div>
+
+        <div class="rounded-2xl bg-arctic-900/70 border border-slate-800 p-5">
+          <span class="text-xs font-semibold uppercase tracking-wider text-sky-400">Giorno 2 · Sab 27</span>
+          <h4 class="font-display font-bold text-lg text-white mt-1">Husky, Inari & Cultura Sámi</h4>
+          <p class="text-xs text-slate-300 mt-2 leading-relaxed">
+            Mattina con gli husky della fattoria, Inari a ~20 min (Museo Sámi Siida, pranzo, lago ghiacciato o ciaspole verso Pielpajärvi). Cena a Kaamasen Kievari (7 km) o in baita.
+          </p>
+        </div>
+
+        <div class="rounded-2xl bg-arctic-900/70 border border-slate-800 p-5">
+          <span class="text-xs font-semibold uppercase tracking-wider text-indigo-400">Giorno 3 · Dom 28</span>
+          <h4 class="font-display font-bold text-lg text-white mt-1">Saariselkä → Pyhä Igloos</h4>
+          <p class="text-xs text-slate-300 mt-2 leading-relaxed">
+            Partenza ~10:00, vista panoramica dalla collina di Kaunispää (Saariselkä), ~300 km (~4h) fino a Pyhä entro le 15:00. Cena all'Huttuhippu (300 m) e notte sotto la cupola di vetro.
+          </p>
+        </div>
+
+        <div class="rounded-2xl bg-arctic-900/70 border border-slate-800 p-5">
+          <span class="text-xs font-semibold uppercase tracking-wider text-amber-300">Giorno 4 · Lun 1</span>
+          <h4 class="font-display font-bold text-lg text-white mt-1">Pyhä-Luosto → Rientro RVN</h4>
+          <p class="text-xs text-slate-300 mt-2 leading-relaxed">
+            Mattina al Parco Nazionale Pyhä-Luosto (gola di Isokuru o miniera di ametista di Lampivaara). Partenza ~15:00 per Rovaniemi (~2h), cena, pieno, riconsegna auto 19:30 e volo 22:05.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- SEZIONE 2: PROGRAMMA GIORNO PER GIORNO -->
+    <section id="section-days" class="tab-section hidden space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 class="font-display font-bold text-xl sm:text-2xl text-white">Programma Giorno per Giorno</h2>
+          <p class="text-xs sm:text-sm text-slate-400">Dettaglio orari, logistica, pasti e finestre di osservazione dell'aurora boreale.</p>
+        </div>
+        <div class="flex items-center gap-1.5 overflow-x-auto pb-1" id="day-selector-pills"></div>
+      </div>
+
+      <div id="days-timeline-container" class="space-y-6"></div>
+    </section>
+
+    <!-- SEZIONE 3: ALLOGGI & RISTORAZIONE -->
+    <section id="section-stays" class="tab-section hidden space-y-6">
+      <div>
+        <h2 class="font-display font-bold text-xl sm:text-2xl text-white">Alloggi & Dove Mangiare</h2>
+        <p class="text-xs sm:text-sm text-slate-400">
+          3 notti totali per 2 ospiti (648 € complessivi). Include anche le alternative extra emerse dalla ricerca per completare il quadro.
+        </p>
+      </div>
+
+      <!-- Alloggi Confermati / Selezionati -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <!-- Alloggio 1 -->
+        <article class="rounded-3xl bg-arctic-900/85 border border-emerald-500/35 p-6 flex flex-col justify-between gap-5">
+          <div class="space-y-4">
+            <div class="flex items-start justify-between gap-3">
+              <div>
+                <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                  Ven 26 + Sab 27 · 2 Notti
+                </span>
+                <h3 class="font-display font-bold text-xl text-white mt-2">Cabin at Huskies Farm</h3>
+                <p class="text-xs text-slate-400">Baita sul lago a nord di Inari · Tra gli husky</p>
+              </div>
+              <div class="text-right shrink-0">
+                <div class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-amber-400/15 text-amber-300 font-bold text-sm">
+                  <i data-lucide="star" class="w-4 h-4 fill-amber-300"></i>
+                  9,4
+                </div>
+                <div class="font-display font-bold text-lg text-white mt-1">293 €</div>
+                <div class="text-[11px] text-slate-400">Totale 2 ospiti (non 257 € che era per 1)</div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs text-slate-300">
+              <div class="rounded-xl bg-arctic-950/70 p-3 border border-slate-800/80">
+                <span class="text-slate-400 block mb-0.5">Comfort & Sauna</span>
+                Sauna a legna, cucinino con frigo, microonde e macchina del caffè.
+              </div>
+              <div class="rounded-xl bg-arctic-950/70 p-3 border border-slate-800/80">
+                <span class="text-slate-400 block mb-0.5">Condizioni & Pagamento</span>
+                Cancellazione gratuita fino al 24 febbraio. Nessun addebito fino al 22 febbraio.
+              </div>
+            </div>
+
+            <div class="rounded-xl bg-indigo-500/10 border border-indigo-400/25 p-3.5 text-xs text-slate-200">
+              <span class="font-semibold text-indigo-300 block mb-1">Per mangiare:</span>
+              Cene con la spesa fatta al supermercato di Rovaniemi o in baita; alternativa serale al <strong>Ristorante Kaamasen Kievari</strong> a 7 km.
+            </div>
+          </div>
+
+          <button type="button" onclick="openMapOnLocation(68.9300, 27.0800, 'Cabin at Huskies Farm (Nord di Inari)')" class="w-full py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs sm:text-sm font-medium flex items-center justify-center gap-2 transition cursor-pointer">
+            <i data-lucide="map-pin" class="w-4 h-4 text-emerald-400"></i>
+            Mostra sulla mappa
+          </button>
+        </article>
+
+        <!-- Alloggio 2 -->
+        <article class="rounded-3xl bg-arctic-900/85 border border-indigo-400/40 p-6 flex flex-col justify-between gap-5">
+          <div class="space-y-4">
+            <div class="flex items-start justify-between gap-3">
+              <div>
+                <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-indigo-500/20 text-indigo-300 border border-indigo-400/35">
+                  Dom 28 · Notte Speciale (1 Notte)
+                </span>
+                <h3 class="font-display font-bold text-xl text-white mt-2">Pyhä Igloos</h3>
+                <p class="text-xs text-slate-400">Igloo con tetto di vetro · 32 m² · Area Pyhä-Luosto</p>
+              </div>
+              <div class="text-right shrink-0">
+                <div class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-amber-400/15 text-amber-300 font-bold text-sm">
+                  <i data-lucide="star" class="w-4 h-4 fill-amber-300"></i>
+                  9,5
+                </div>
+                <div class="font-display font-bold text-lg text-white mt-1">355 €</div>
+                <div class="text-[11px] text-rose-300">Non rimborsabile · Ne restano 3</div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs text-slate-300">
+              <div class="rounded-xl bg-arctic-950/70 p-3 border border-slate-800/80">
+                <span class="text-slate-400 block mb-0.5">Spazi & Dotazioni</span>
+                32 m² con cupola di vetro per osservare l'aurora dal letto e cucina con lavastoviglie.
+              </div>
+              <div class="rounded-xl bg-arctic-950/70 p-3 border border-slate-800/80">
+                <span class="text-slate-400 block mb-0.5">Osservazione Notturna</span>
+                La luna sorge verso mezzanotte, lasciando buia la prima parte della serata.
+              </div>
+            </div>
+
+            <div class="rounded-xl bg-emerald-500/10 border border-emerald-400/25 p-3.5 text-xs text-slate-200">
+              <span class="font-semibold text-emerald-300 block mb-1">Per mangiare:</span>
+              <strong>Ristorante Huttuhippu</strong> a soli 300 m oppure <strong>Pyhän Uula</strong> a 650 m.
+            </div>
+          </div>
+
+          <button type="button" onclick="openMapOnLocation(67.0185, 27.2560, 'Pyhä Igloos (Area Pyhä-Luosto)')" class="w-full py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs sm:text-sm font-medium flex items-center justify-center gap-2 transition cursor-pointer">
+            <i data-lucide="map-pin" class="w-4 h-4 text-indigo-400"></i>
+            Mostra sulla mappa
+          </button>
+        </article>
+      </div>
+
+      <!-- Altre Strutture Emersa dalla Ricerca (Riferimento & Piano B) -->
+      <div class="rounded-3xl bg-arctic-900/60 border border-slate-800 p-6 space-y-4">
+        <div class="flex items-center gap-2">
+          <i data-lucide="compass" class="w-5 h-5 text-sky-400"></i>
+          <h3 class="font-display font-bold text-lg text-white">Altre Strutture Panoramiche & Lodge dalla Ricerca</h3>
+        </div>
+        <p class="text-xs text-slate-400">
+          Utili come riferimento comparativo o alternativa in caso di variazioni di itinerario/disponibilità.
+        </p>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+          <div class="rounded-2xl bg-arctic-950/70 border border-slate-800/90 p-4 space-y-1.5">
+            <div class="font-semibold text-white text-sm">Santa's Hotel Aurora (Luosto)</div>
+            <p class="text-slate-400">Camere in pino e igloo di vetro nella foresta di Luosto, con ristorante interno affacciato sul bosco (renna, salmone artico) e cene in capanna.</p>
+          </div>
+          <div class="rounded-2xl bg-arctic-950/70 border border-slate-800/90 p-4 space-y-1.5">
+            <div class="font-semibold text-white text-sm">Levi Igloos (Golden Crown) & Köngäs</div>
+            <p class="text-slate-400">Riferimento igloo con ristorante panoramico Utsu (17:00–23:00), suite con sauna (~380–550 €) o Aurora Pyramid Glass Igloos a Köngäs (360°, colazione inclusa).</p>
+          </div>
+          <div class="rounded-2xl bg-arctic-950/70 border border-slate-800/90 p-4 space-y-1.5">
+            <div class="font-semibold text-white text-sm">Vaattunki Wilderness Resort (Rovaniemi)</div>
+            <p class="text-slate-400">Resort nella foresta nei dintorni di Rovaniemi con cabine igloo per l'aurora (indicativamente da ~376 €/notte), comodo per notti vicine all'aeroporto.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SEZIONE 4: AUTO & GUIDA INVERNALE 4X4 -->
+    <section id="section-car" class="tab-section hidden space-y-6">
+      <div class="rounded-3xl bg-arctic-900/80 border border-slate-800 p-6">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-5">
+          <div>
+            <h2 class="font-display font-bold text-xl sm:text-2xl text-white">Noleggio SUV (4 Giorni · Aeroporto Rovaniemi)</h2>
+            <p class="text-xs sm:text-sm text-slate-400 mt-1">
+              Ritiro consigliato <strong>Venerdì alle 12:30</strong> e riconsegna <strong>Lunedì alle 19:30</strong>: ritirando a mezzogiorno pagate 4 giorni di noleggio. Cancellazione gratuita fino a 48h prima su tutte le opzioni.
+            </p>
+          </div>
+          <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-500/15 border border-sky-400/30 text-sky-300 text-xs font-medium shrink-0">
+            <i data-lucide="shield-check" class="w-4 h-4"></i>
+            Free cancel -48h
+          </span>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+          <!-- VW T-Cross -->
+          <div class="rounded-2xl bg-arctic-950/80 border border-slate-800 p-5 flex flex-col justify-between gap-4">
+            <div>
+              <div class="flex items-center justify-between text-xs text-slate-400 mb-2">
+                <span>Auto Europe</span>
+                <span class="px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 font-semibold">Voto 9,2</span>
+              </div>
+              <h3 class="font-display font-bold text-lg text-white">VW T-Cross</h3>
+              <p class="text-xs text-slate-400">SUV medio · Cambio manuale</p>
+              <div class="font-display font-extrabold text-2xl text-white mt-3">459 € <span class="text-xs font-normal text-slate-400">/ 4 giorni</span></div>
+              <p class="text-xs text-slate-300 mt-3 leading-relaxed">
+                Banco nel terminal, fornitore molto ben valutato (9,2). Ottima per strade principali battute, sebbene non sia un 4x4 puro.
+              </p>
+            </div>
+            <div class="text-[11px] text-emerald-300/90 pt-2 border-t border-slate-800/80">
+              Banco nel terminal · Cancellazione gratuita fino a 48h prima
+            </div>
+          </div>
+
+          <!-- Toyota Yaris Cross -->
+          <div class="rounded-2xl bg-arctic-950/80 border border-emerald-500/40 p-5 flex flex-col justify-between gap-4">
+            <div>
+              <div class="flex items-center justify-between text-xs text-slate-400 mb-2">
+                <span>DiscoverCars</span>
+                <span class="px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 font-semibold">Voto 9,2 · Bilanciata</span>
+              </div>
+              <h3 class="font-display font-bold text-lg text-white">Toyota Yaris Cross</h3>
+              <p class="text-xs text-slate-400">Ibrida · Cambio automatico</p>
+              <div class="font-display font-extrabold text-2xl text-white mt-3">485 € <span class="text-xs font-normal text-slate-400">/ 4 giorni</span></div>
+              <p class="text-xs text-slate-300 mt-3 leading-relaxed">
+                Banco nel terminal con voto 9,2. Il cambio automatico e la motorizzazione ibrida offrono comodità nei trasferimenti invernali.
+              </p>
+            </div>
+            <div class="text-[11px] text-emerald-300/90 pt-2 border-t border-slate-800/80">
+              Banco nel terminal · Cancellazione gratuita fino a 48h prima
+            </div>
+          </div>
+
+          <!-- Toyota RAV4 -->
+          <div class="rounded-2xl bg-arctic-950/80 border border-slate-800 p-5 flex flex-col justify-between gap-4">
+            <div>
+              <div class="flex items-center justify-between text-xs text-slate-400 mb-2">
+                <span>Wisecars</span>
+                <span class="px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300 font-semibold">Voto 6,4 · Più vicina a 4x4</span>
+              </div>
+              <h3 class="font-display font-bold text-lg text-white">Toyota RAV4</h3>
+              <p class="text-xs text-slate-400">SUV standard</p>
+              <div class="font-display font-extrabold text-2xl text-white mt-3">551 € <span class="text-xs font-normal text-slate-400">/ 4 giorni</span></div>
+              <p class="text-xs text-slate-300 mt-3 leading-relaxed">
+                È la più vicina a un fuoristrada tra le opzioni elencate, ma il fornitore ha voto 6,4: verificate con attenzione termini e franchigie.
+              </p>
+            </div>
+            <div class="text-[11px] text-amber-300/90 pt-2 border-t border-slate-800/80">
+              Attenzione al voto fornitore (6,4) · Cancellazione gratuita fino a 48h prima
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Regole d'Oro dalla Ricerca per la Guida Invernale -->
+      <div class="rounded-3xl bg-arctic-900/70 border border-slate-800 p-6">
+        <h3 class="font-display font-bold text-lg text-white mb-4 flex items-center gap-2">
+          <i data-lucide="snowflake" class="w-5 h-5 text-sky-400"></i>
+          Cosa Verificare al Banco & Su Strada in Finlandia
+        </h3>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs sm:text-sm text-slate-300">
+          <div class="rounded-2xl bg-arctic-950/70 p-4 border border-slate-800/80 space-y-1">
+            <div class="font-semibold text-white">1. Gomme chiodate & cavo preriscaldatore</div>
+            <p class="text-slate-400 text-xs leading-relaxed">
+              In Finlandia le gomme invernali sono obbligatorie e le flotte montano quasi sempre pneumatici chiodati. Chiedete spazzola da neve, raschietto, giubbotto alta visibilità e il <strong>cavo per collegare il preriscaldatore motore</strong> alle colonnine sotto i -10 °C.
+            </p>
+          </div>
+          <div class="rounded-2xl bg-arctic-950/70 p-4 border border-slate-800/80 space-y-1">
+            <div class="font-semibold text-white">2. Franchigia, vetri e ghiaino</div>
+            <p class="text-slate-400 text-xs leading-relaxed">
+              Le coperture base possono avere franchigie elevate (1.200–4.000 €) ed escludere parabrezza (scheggiature da ghiaino antighiaccio) o pneumatici. Verificate copertura cristalli e gomme.
+            </p>
+          </div>
+          <div class="rounded-2xl bg-arctic-950/70 p-4 border border-slate-800/80 space-y-1">
+            <div class="font-semibold text-white">3. Guida al buio e orari di luce</div>
+            <p class="text-slate-400 text-xs leading-relaxed">
+              Venerdì il tramonto è intorno alle 16:30: l'ultima ora e mezza verso Inari sarà al buio su fondo innevato. Nessun pedaggio né traghetto in Finlandia; ricordate il pieno prima della riconsegna alle 19:30 di lunedì.
+            </p>
+          </div>
+          <div class="rounded-2xl bg-arctic-950/70 p-4 border border-slate-800/80 space-y-1">
+            <div class="font-semibold text-white">4. Attenzione a 100% elettriche al gelo</div>
+            <p class="text-slate-400 text-xs leading-relaxed">
+              Con temperature rigide, i motori benzina/ibridi o diesel con carburante artico risultano più pratici per un anello rapido di 4 giorni con trasferimenti di 300–350 km.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SEZIONE 5: VISITE & ESPERIENZE EXTRA -->
+    <section id="section-experiences" class="tab-section hidden space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 class="font-display font-bold text-xl sm:text-2xl text-white">Visite dell'Itinerario & Esperienze Extra</h2>
+          <p class="text-xs sm:text-sm text-slate-400">
+            Tappe già previste nel programma e proposte extra (lente, tradizionali o motorizzate) per decidere anche sul posto.
+          </p>
+        </div>
+        <div class="flex flex-wrap gap-1.5" id="exp-filter-buttons">
+          <button data-exp-cat="all" class="exp-filter-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-500 text-slate-950 cursor-pointer">Tutte</button>
+          <button data-exp-cat="itinerario" class="exp-filter-btn px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-800 text-slate-200 hover:bg-slate-700 cursor-pointer">Nell'itinerario</button>
+          <button data-exp-cat="lenta" class="exp-filter-btn px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-800 text-slate-200 hover:bg-slate-700 cursor-pointer">Natura & Tradizione</button>
+          <button data-exp-cat="motorizzata" class="exp-filter-btn px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-800 text-slate-200 hover:bg-slate-700 cursor-pointer">Motorizzate / Cene</button>
+        </div>
+      </div>
+
+      <div id="experiences-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5"></div>
+    </section>
+
+    <!-- SEZIONE 6: CHECKLIST DI VIAGGIO -->
+    <section id="section-checklist" class="tab-section hidden space-y-6">
+      <div class="rounded-3xl bg-arctic-900/80 border border-slate-800 p-6">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5">
+          <div>
+            <h2 class="font-display font-bold text-xl sm:text-2xl text-white">Checklist Operativa del Viaggio</h2>
+            <p class="text-xs sm:text-sm text-slate-400">
+              Spuntate le voci man mano: il progresso resta salvato in locale sul vostro browser.
+            </p>
+          </div>
+          <div class="flex items-center gap-3">
+            <span id="checklist-progress-label" class="text-xs sm:text-sm font-semibold text-emerald-300">0 / 0 completate</span>
+            <button id="reset-checklist-btn" type="button" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium transition cursor-pointer">
+              Ripristina
+            </button>
+          </div>
+        </div>
+
+        <div class="w-full h-2.5 rounded-full bg-slate-800 overflow-hidden mb-6">
+          <div id="checklist-progress-bar" class="h-full bg-gradient-to-r from-emerald-400 to-sky-400 transition-all duration-300" style="width: 0%"></div>
+        </div>
+
+        <div id="checklist-items" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Footer -->
+  <footer class="border-t border-slate-800/80 bg-arctic-950/80 py-6 mt-12">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-400">
+      <span>Lapponia Aurora Tracker · Itinerario Ven 26 – Lun 1</span>
+      <span>Verifica sempre in loco orari di apertura stagionali (musei, miniere) e meteo/aurora della singola serata.</span>
+    </div>
+  </footer>
+
+  <!-- Leaflet JS -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+
+  <script>
+    // =========================================================================
+    // DATI DELL'ITINERARIO, MAPPA, ESPERIENZE E CHECKLIST
+    // =========================================================================
+
+    const WAYPOINTS = [
+      {
+        id: 'rvn',
+        day: 1,
+        order: '1',
+        title: 'Aeroporto & Rovaniemi',
+        subtitle: 'Atterraggio 11:50 · Ritiro auto 12:30 · Spesa',
+        lat: 66.5648,
+        lng: 25.8304,
+        color: '#34d399',
+        note: 'Ritiro auto in aeroporto e grande supermercato per la spesa delle cene.'
+      },
+      {
+        id: 'sodankyla',
+        day: 1,
+        order: '2',
+        title: 'Sodankylä (Pausa Caffè)',
+        subtitle: 'A metà strada sulla E75',
+        lat: 67.4167,
+        lng: 26.5900,
+        color: '#34d399',
+        note: 'Sosta caffè circa a metà del tragitto di ~350 km verso nord.'
+      },
+      {
+        id: 'inari-cabin',
+        day: 1,
+        order: '3',
+        title: 'Cabin at Huskies Farm (Nord di Inari)',
+        subtitle: 'Ven 26 + Sab 27 · Arrivo ~18:00',
+        lat: 68.9300,
+        lng: 27.0800,
+        color: '#34d399',
+        note: 'Baita sul lago con sauna a legna, tra gli husky. Cena con spesa, sauna e aurora.'
+      },
+      {
+        id: 'inari-village',
+        day: 2,
+        order: '4',
+        title: 'Inari & Lago Inari / Pielpajärvi',
+        subtitle: 'Sab 27 · ~20 min · Sámi Siida & pranzo',
+        lat: 68.9060,
+        lng: 27.0280,
+        color: '#38bdf8',
+        note: 'Museo Sámi Siida (verificare orari), pranzo in paese, camminata sul lago ghiacciato o sentiero con racchette verso Pielpajärvi.'
+      },
+      {
+        id: 'kaamanen',
+        day: 2,
+        order: '5',
+        title: 'Kaamasen Kievari (7 km)',
+        subtitle: 'Sab 27 · Cena o rientro in baita',
+        lat: 69.1460,
+        lng: 27.2270,
+        color: '#38bdf8',
+        note: 'Opzione cena a 7 km oppure in baita; cielo buio fino a mezzanotte circa per l’aurora.'
+      },
+      {
+        id: 'kaunispää',
+        day: 3,
+        order: '6',
+        title: 'Collina di Kaunispää (Saariselkä)',
+        subtitle: 'Dom 28 · Partenza ~10:00 · Sosta panoramica',
+        lat: 68.4310,
+        lng: 27.4340,
+        color: '#818cf8',
+        note: 'Sosta panoramica scendendo verso sud (~300 km totali / ~4h fino a Pyhä).'
+      },
+      {
+        id: 'pyha-igloos',
+        day: 3,
+        order: '7',
+        title: 'Pyhä Igloos · Huttuhippu / Pyhän Uula',
+        subtitle: 'Dom 28 · Arrivo ~15:00 · Notte sotto vetro',
+        lat: 67.0185,
+        lng: 27.2560,
+        color: '#818cf8',
+        note: 'Cena all’Huttuhippu (300 m) o Pyhän Uula (650 m). Aurora dal letto sotto cupola di vetro; luna verso mezzanotte.'
+      },
+      {
+        id: 'pyha-luosto-park',
+        day: 4,
+        order: '8',
+        title: 'Parco Pyhä-Luosto (Isokuru / Lampivaara)',
+        subtitle: 'Lun 1 · Mattina · Partenza per RVN ~15:00',
+        lat: 67.1450,
+        lng: 27.0150,
+        color: '#fbbf24',
+        note: 'Sentiero verso la gola di Isokuru o miniera di ametista di Lampivaara a Luosto (verificare apertura invernale).'
+      }
+    ];
+
+    const ROUTE_COORDS = WAYPOINTS.map((w) => [w.lat, w.lng]).concat([[66.5648, 25.8304]]);
+
+    const DAYS_DATA = [
+      {
+        dayNum: 1,
+        badge: 'Venerdì 26',
+        title: 'Verso Nord: Rovaniemi, E75 e Baita tra gli Husky',
+        summary: 'Atterraggio a mezzogiorno, ritiro SUV, spesa per le cene, ~350 km sulla E75 fino a nord di Inari con tramonto intorno alle 16:30 e prima serata d’aurora.',
+        slots: [
+          { time: '11:50', label: 'Atterraggio a Rovaniemi', detail: 'Arrivo in aeroporto e sbarco.' },
+          { time: '12:30', label: 'Ritiro SUV in aeroporto', detail: 'Ritirando verso mezzogiorno pagate 4 giorni di noleggio fino a lunedì alle 19:30.' },
+          { time: 'Pomeriggio', label: 'Spesa in grande supermercato a Rovaniemi', detail: 'Acquisto ingredienti per le cene in baita (cucinino con frigo, microonde e macchina del caffè).' },
+          { time: '4,5–5h (~350 km)', label: 'Strada E75 verso nord con pausa a Sodankylä', detail: 'Pausa caffè a metà strada a Sodankylä. Il sole tramonta verso le 16:30: l’ultima ora e mezza si guida al buio.' },
+          { time: '~18:00', label: 'Arrivo a Cabin at Huskies Farm', detail: 'Baita sul lago a nord di Inari (293 € per 2 ospiti, cancellazione gratuita fino al 24/02).' },
+          { time: 'Sera & Notte', label: 'Cena, sauna a legna e aurora sul lago ghiacciato', detail: 'Cena con la spesa, sauna a legna e osservazione dell’aurora sul lago ghiacciato.' }
+        ]
+      },
+      {
+        dayNum: 2,
+        badge: 'Sabato 27',
+        title: 'Inari e Terra Sámi: Husky, Cultura e Lago Ghiacciato',
+        summary: 'Mattina dedicata agli husky della fattoria, spostamento a Inari (~20 min) per il museo Sámi Siida, il pranzo e le passeggiate invernali, poi cena e caccia all’aurora.',
+        slots: [
+          { time: 'Mattina', label: 'Mattina con gli husky della fattoria', detail: 'Tempo tra i cani nella struttura di Huskies Farm a nord di Inari.' },
+          { time: '~20 min', label: 'Spostamento a Inari', detail: 'Visita al Museo Sámi Siida (verificare orari di apertura), pranzo in paese e camminata sul lago Inari ghiacciato.' },
+          { time: 'Pomeriggio', label: 'Opzione Pielpajärvi & escursioni sul posto', detail: 'Possibile sentiero con racchette fino alla chiesa nella foresta di Pielpajärvi; eventuali escursioni extra da decidere in loco.' },
+          { time: 'Sera', label: 'Cena al Kaamasen Kievari (7 km) o in baita', detail: 'Scelta tra il ristorante Kaamasen Kievari a 7 km oppure cena in baita.' },
+          { time: 'Notte', label: 'Aurora boreale', detail: 'Il cielo è buio fino a mezzanotte circa: ottima finestra serale.' }
+        ]
+      },
+      {
+        dayNum: 3,
+        badge: 'Domenica 28',
+        title: 'Verso Sud Fino all’Igloo di Vetro a Pyhä',
+        summary: 'Partenza intorno alle 10:00 con sosta panoramica a Kaunispää (Saariselkä), ~300 km (~4h) verso Pyhä, cena vicina e notte sotto la cupola di vetro.',
+        slots: [
+          { time: '~10:00', label: 'Partenza verso sud', detail: 'Lasciata la zona di Inari, discesa lungo l’itinerario verso sud.' },
+          { time: 'Tappa intermedia', label: 'Collina di Kaunispää a Saariselkä', detail: 'Sosta panoramica sulla collina prima di proseguire.' },
+          { time: '~15:00 (~300 km / ~4h)', label: 'Arrivo a Pyhä Igloos', detail: 'Igloo con tetto di vetro (32 m², voto 9,5, 355 € non rimborsabile, cucina con lavastoviglie).' },
+          { time: 'Sera', label: 'Cena all’Huttuhippu (300 m)', detail: 'In alternativa Pyhän Uula a 650 m.' },
+          { time: 'Notte', label: 'Aurora dal letto sotto il tetto di vetro', detail: 'La luna sorge verso mezzanotte, quindi la prima parte della serata è buia.' }
+        ]
+      },
+      {
+        dayNum: 4,
+        badge: 'Lunedì 1',
+        title: 'Parco Nazionale Pyhä-Luosto e Rientro a Rovaniemi',
+        summary: 'Mattina nel parco nazionale tra gole o ametiste, partenza verso le 15:00 per Rovaniemi (~2h), cena e pieno, riconsegna auto alle 19:30 e volo alle 22:05.',
+        slots: [
+          { time: 'Mattina', label: 'Parco Nazionale Pyhä-Luosto', detail: 'Sentiero verso la gola di Isokuru oppure miniera di ametista di Lampivaara a Luosto (verificare apertura invernale).' },
+          { time: '~15:00 (~2h)', label: 'Partenza per Rovaniemi', detail: 'Trasferimento di circa 2 ore verso Rovaniemi.' },
+          { time: 'Tardo pomeriggio', label: 'Cena in città e pieno di carburante', detail: 'Cena a Rovaniemi e rifornimento prima della riconsegna.' },
+          { time: '19:30 / 22:05', label: 'Riconsegna auto (19:30) e volo (22:05)', detail: 'Riconsegna del veicolo entro le 19:30 (4 giorni completi da venerdì 12:30) e imbarco per il volo delle 22:05.' }
+        ]
+      }
+    ];
+
+    const EXPERIENCES = [
+      {
+        id: 'siida-inari',
+        category: 'itinerario',
+        badge: 'Giorno 2 · Inari',
+        title: 'Museo Sámi Siida & Lago Inari Ghiacciato',
+        price: 'Ingresso museo / libero',
+        desc: 'Visita alla cultura Sámi e alla natura artica a Inari (~20 min dalla baita), pranzo in paese e passeggiata sul lago Inari ghiacciato. Verificare gli orari del museo in anticipo.'
+      },
+      {
+        id: 'pielpajarvi',
+        category: 'itinerario',
+        badge: 'Giorno 2 · Opzione Inari',
+        title: 'Sentiero con Racchette per la Chiesa di Pielpajärvi',
+        price: 'Escursione / noleggio ciaspole ~22 €/gg',
+        desc: 'Camminata invernale (o con racchette/ciaspole) fino alla suggestiva chiesa nella foresta di Pielpajärvi, nei dintorni di Inari.'
+      },
+      {
+        id: 'pyha-luosto-visit',
+        category: 'itinerario',
+        badge: 'Giorno 4 · Mattina',
+        title: 'Gola di Isokuru o Miniera di Ametista di Lampivaara',
+        price: 'Da verificare in loco',
+        desc: 'Mattina nel Parco Nazionale di Pyhä-Luosto: sentiero verso la gola di Isokuru oppure visita alla miniera di ametista di Lampivaara a Luosto (verificare apertura invernale).'
+      },
+      {
+        id: 'husky-tour',
+        category: 'lenta',
+        badge: 'Extra · Animali & Tradizione',
+        title: 'Escursione in Slitta con i Cani (Husky)',
+        price: '132–230 € / pers. (3–4h: 189–267 €)',
+        desc: 'Transfer, abbigliamento termico, briefing e guida della slitta (a turno in coppia o guidata) tra foreste innevate con sosta al fuoco e bevande calde.'
+      },
+      {
+        id: 'reindeer-tour',
+        category: 'lenta',
+        badge: 'Extra · Animali & Tradizione',
+        title: 'Visita Fattoria di Renne / Slitta Renne',
+        price: '120–160 € / pers.',
+        desc: 'Incontro con allevatori e cultura Sámi, alimentazione delle renne e breve giro in slitta trainata da renne o renna elettrica nella foresta.'
+      },
+      {
+        id: 'sauna-ice',
+        category: 'lenta',
+        badge: 'Extra · Natura & Benessere',
+        title: 'Sauna Artica e Bagno Ghiacciato',
+        price: '~149 € / pers. (tour guidato)',
+        desc: 'Sessione di sauna finlandese (spesso a legna) abbinata a bagno in acqua gelida o vasca artica all’aperto, talvolta con passeggiata/ciaspole e bevande calde.'
+      },
+      {
+        id: 'snowshoe-tour',
+        category: 'lenta',
+        badge: 'Extra · Natura',
+        title: 'Ciaspolata Guidata nella Natura',
+        price: 'Noleggio ~22 €/gg · Tour 78–99 € / pers.',
+        desc: 'Camminata su neve fresca su sentieri boschivi o collinari, diurna o notturna a caccia di aurora boreale con bevande calde.'
+      },
+      {
+        id: 'kota-cat-dinner',
+        category: 'motorizzata',
+        badge: 'Extra · Cene & Gatto delle Nevi',
+        title: 'Cene Tradizionali (Kota, Lavvu o Gatto delle Nevi)',
+        price: 'Indicativamente ~£63–£121 / pers.',
+        desc: 'Specialità locali (salmone o renna) attorno al fuoco in kota/lavvu o in rifugio panoramico raggiungibile in gatto delle nevi (es. area Ylläs/Pyhä).'
+      },
+      {
+        id: 'snowmobile-tour',
+        category: 'motorizzata',
+        badge: 'Extra · Motorizzata',
+        title: 'Escursione in Motoslitta',
+        price: '99–220 € / pers. in coppia',
+        desc: 'Briefing (patente valida per chi guida), tuta/casco/guanti termici e percorso su piste o foreste diurno o serale per l’aurora. Guida singola +50–85 €.'
+      }
+    ];
+
+    const DEFAULT_CHECKLIST = [
+      { id: 'c1', text: 'Confermare prenotazione Cabin at Huskies Farm (293 € per 2 pax, free cancel fino al 24/02)' },
+      { id: 'c2', text: 'Verificare disponibilità e prenotare Pyhä Igloos (355 €, non rimborsabile, ne restano 3)' },
+      { id: 'c3', text: 'Prenotare auto con ritiro Ven 12:30 e riconsegna Lun 19:30 (4 giorni, free cancel -48h)' },
+      { id: 'c4', text: 'Chiedere al banco gomme chiodate, raschietto, spazzola neve e cavo preriscaldatore motore' },
+      { id: 'c5', text: 'Controllare copertura franchigia, parabrezza (ghiaino) e pneumatici' },
+      { id: 'c6', text: 'Verificare orari di apertura del Museo Sámi Siida a Inari e della miniera di Lampivaara' },
+      { id: 'c7', text: 'Fare spesa per le cene in grande supermercato a Rovaniemi il venerdì pomeriggio' },
+      { id: 'c8', text: 'Valutare prenotazione cena al Kaamasen Kievari (sabato) e all’Huttuhippu a 300 m (domenica)' },
+      { id: 'c9', text: 'Fare il pieno di benzina e cenare a Rovaniemi lunedì sera prima delle 19:30' },
+      { id: 'c10', text: 'Portare patente valida (se si guida motoslitta), abbigliamento a strati termici e powerbank' }
+    ];
+
+    // =========================================================================
+    // STATO E NAVIGAZIONE TABS
+    // =========================================================================
+
+    let mapInstance = null;
+    let mapLayersGroup = null;
+    let currentMapFilter = 'all';
+    let currentDayFilter = 'all';
+    let currentExpFilter = 'all';
+
+    function showToast(message) {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      el.className = 'pointer-events-auto rounded-2xl bg-arctic-900 border border-emerald-400/50 text-white px-4 py-3 shadow-xl text-xs sm:text-sm flex items-center gap-2.5 transition';
+      el.innerHTML = `<i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400 shrink-0"></i><span>${message}</span>`;
+      container.appendChild(el);
+      lucide.createIcons({ root: el });
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(-6px)';
+        setTimeout(() => el.remove(), 250);
+      }, 2800);
+    }
+
+    function switchTab(tabName) {
+      document.querySelectorAll('.tab-section').forEach((sec) => {
+        sec.classList.toggle('hidden', sec.id !== `section-${tabName}`);
+      });
+
+      document.querySelectorAll('.tab-btn').forEach((btn) => {
+        const active = btn.dataset.tab === tabName;
+        btn.className = active
+          ? 'tab-btn px-3.5 py-2 rounded-xl whitespace-nowrap transition cursor-pointer bg-emerald-500 text-slate-950 font-semibold'
+          : 'tab-btn px-3.5 py-2 rounded-xl whitespace-nowrap transition cursor-pointer text-slate-300 hover:bg-slate-800/70';
+      });
+
+      if (tabName === 'overview' && mapInstance) {
+        setTimeout(() => {
+          mapInstance.invalidateSize();
+          renderMap(currentMapFilter);
+        }, 60);
+      }
+    }
+
+    // =========================================================================
+    // MAPPA INTERATTIVA (LEAFLET)
+    // =========================================================================
+
+    function initMap() {
+      if (typeof L === 'undefined') return;
+      mapInstance = L.map('lapland-map', {
+        center: [67.75, 26.85],
+        zoom: 6,
+        zoomControl: true
+      });
+
+      L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+        attribution: '&copy; OpenStreetMap &copy; CARTO',
+        subdomains: 'abcd',
+        maxZoom: 18
+      }).addTo(mapInstance);
+
+      mapLayersGroup = L.layerGroup().addTo(mapInstance);
+      renderMap('all');
+    }
+
+    function openMapOnLocation(lat, lng, label) {
+      switchTab('overview');
+      setTimeout(() => {
+        if (!mapInstance) return;
+        mapInstance.setView([lat, lng], 9, { animate: true });
+        L.popup()
+          .setLatLng([lat, lng])
+          .setContent(`<div class="font-semibold text-xs">${label}</div>`)
+          .openOn(mapInstance);
+      }, 120);
+    }
+
+    function renderMap(dayFilter) {
+      currentMapFilter = dayFilter;
+      document.querySelectorAll('.map-filter-btn').forEach((btn) => {
+        const isSelected = btn.dataset.mapDay === String(dayFilter);
+        btn.className = isSelected
+          ? 'map-filter-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-500 text-slate-950 cursor-pointer'
+          : 'map-filter-btn px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-800 text-slate-200 hover:bg-slate-700 cursor-pointer';
+      });
+
+      if (!mapLayersGroup) return;
+      mapLayersGroup.clearLayers();
+
+      // Traccia linea generale dell'anello / itinerario
+      const polyline = L.polyline(ROUTE_COORDS, {
+        color: '#34d399',
+        weight: 3,
+        opacity: 0.7,
+        dashArray: '6, 8'
+      });
+      mapLayersGroup.addLayer(polyline);
+
+      const filtered = dayFilter === 'all'
+        ? WAYPOINTS
+        : WAYPOINTS.filter((w) => String(w.day) === String(dayFilter));
+
+      const bounds = [];
+
+      filtered.forEach((wp) => {
+        bounds.push([wp.lat, wp.lng]);
+        const icon = L.divIcon({
+          className: '',
+          html: `<div class="custom-marker" style="background:${wp.color}">${wp.order}</div>`,
+          iconSize: [30, 30],
+          iconAnchor: [15, 15]
+        });
+
+        const gmapsUrl = `https://www.google.com/maps/search/?api=1&query=${wp.lat},${wp.lng}`;
+        const marker = L.marker([wp.lat, wp.lng], { icon }).bindPopup(`
+          <div class="space-y-1.5 max-w-[220px]">
+            <div class="text-[11px] font-semibold text-emerald-400">Giorno ${wp.day}</div>
+            <div class="font-bold text-sm text-white">${wp.title}</div>
+            <div class="text-xs text-slate-300">${wp.note}</div>
+            <a href="${gmapsUrl}" target="_blank" rel="noopener noreferrer" class="inline-block pt-1 text-xs font-semibold text-sky-400 underline">
+              Apri in Google Maps →
+            </a>
+          </div>
+        `);
+        mapLayersGroup.addLayer(marker);
+      });
+
+      // Lista laterale delle tappe
+      const listEl = document.getElementById('map-waypoints-list');
+      listEl.innerHTML = filtered.map((wp) => {
+        const gmapsUrl = `https://www.google.com/maps/search/?api=1&query=${wp.lat},${wp.lng}`;
+        return `
+          <div class="rounded-xl bg-arctic-900/90 border border-slate-800 p-3 flex items-start justify-between gap-2">
+            <button type="button" onclick="openMapOnLocation(${wp.lat}, ${wp.lng}, '${wp.title.replace(/'/g, "\\'")}')" class="text-left flex-1 cursor-pointer">
+              <div class="flex items-center gap-2">
+                <span class="w-5 h-5 rounded-full text-[11px] font-bold flex items-center justify-center text-slate-950 shrink-0" style="background:${wp.color}">${wp.order}</span>
+                <span class="font-semibold text-xs text-white">${wp.title}</span>
+              </div>
+              <p class="text-[11px] text-slate-400 mt-1 pl-7">${wp.subtitle}</p>
+            </button>
+            <a href="${gmapsUrl}" target="_blank" rel="noopener noreferrer" title="Apri in Google Maps" class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-400 shrink-0">
+              <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+            </a>
+          </div>
+        `;
+      }).join('');
+
+      lucide.createIcons({ root: listEl });
+
+      if (bounds.length > 1) {
+        mapInstance.fitBounds(bounds, { padding: [32, 32] });
+      } else if (bounds.length === 1) {
+        mapInstance.setView(bounds[0], 9);
+      }
+    }
+
+    // =========================================================================
+    // PROGRAMMA GIORNO PER GIORNO
+    // =========================================================================
+
+    function renderDaysSection() {
+      const pillsContainer = document.getElementById('day-selector-pills');
+      const timelineContainer = document.getElementById('days-timeline-container');
+
+      const pillOptions = [
+        { key: 'all', label: 'Tutti i giorni' },
+        ...DAYS_DATA.map((d) => ({ key: String(d.dayNum), label: d.badge }))
+      ];
+
+      pillsContainer.innerHTML = pillOptions.map((opt) => {
+        const active = currentDayFilter === opt.key;
+        return `
+          <button data-day-filter="${opt.key}" class="day-pill-btn px-3 py-1.5 rounded-xl text-xs whitespace-nowrap transition cursor-pointer ${
+            active ? 'bg-emerald-500 text-slate-950 font-semibold' : 'bg-slate-800 text-slate-200 hover:bg-slate-700 font-medium'
+          }">
+            ${opt.label}
+          </button>
+        `;
+      }).join('');
+
+      const daysToShow = currentDayFilter === 'all'
+        ? DAYS_DATA
+        : DAYS_DATA.filter((d) => String(d.dayNum) === currentDayFilter);
+
+      timelineContainer.innerHTML = daysToShow.map((day) => `
+        <article class="rounded-3xl bg-arctic-900/80 border border-slate-800 p-6 space-y-5">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800/80 pb-4">
+            <div>
+              <span class="inline-block px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 mb-1.5">
+                ${day.badge}
+              </span>
+              <h3 class="font-display font-bold text-xl text-white">${day.title}</h3>
+            </div>
+          </div>
+          <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">${day.summary}</p>
+
+          <div class="space-y-3 border-l-2 border-emerald-500/40 pl-4 ml-1.5">
+            ${day.slots.map((slot) => `
+              <div class="relative rounded-2xl bg-arctic-950/70 border border-slate-800/80 p-3.5">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-1">
+                  <span class="font-semibold text-sm text-white">${slot.label}</span>
+                  <span class="text-xs font-mono px-2 py-0.5 rounded-md bg-slate-800 text-sky-300">${slot.time}</span>
+                </div>
+                <p class="text-xs text-slate-400 leading-relaxed">${slot.detail}</p>
+              </div>
+            `).join('')}
+          </div>
+        </article>
+      `).join('');
+
+      document.querySelectorAll('.day-pill-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          currentDayFilter = btn.dataset.dayFilter;
+          renderDaysSection();
+        });
+      });
+    }
+
+    // =========================================================================
+    // VISITE & ESPERIENZE EXTRA
+    // =========================================================================
+
+    function renderExperiences() {
+      document.querySelectorAll('.exp-filter-btn').forEach((btn) => {
+        const active = btn.dataset.expCat === currentExpFilter;
+        btn.className = active
+          ? 'exp-filter-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-500 text-slate-950 cursor-pointer'
+          : 'exp-filter-btn px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-800 text-slate-200 hover:bg-slate-700 cursor-pointer';
+      });
+
+      const items = currentExpFilter === 'all'
+        ? EXPERIENCES
+        : EXPERIENCES.filter((e) => e.category === currentExpFilter);
+
+      const grid = document.getElementById('experiences-grid');
+      grid.innerHTML = items.map((exp) => `
+        <article class="rounded-2xl bg-arctic-900/80 border border-slate-800 p-5 flex flex-col justify-between gap-4">
+          <div class="space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-400/25">
+                ${exp.badge}
+              </span>
+            </div>
+            <h3 class="font-display font-bold text-base sm:text-lg text-white">${exp.title}</h3>
+            <p class="text-xs text-slate-300 leading-relaxed">${exp.desc}</p>
+          </div>
+          <div class="pt-3 border-t border-slate-800/80 flex items-center justify-between text-xs">
+            <span class="text-slate-400">Indicazione / Costo</span>
+            <span class="font-semibold text-emerald-300">${exp.price}</span>
+          </div>
+        </article>
+      `).join('');
+    }
+
+    // =========================================================================
+    // CHECKLIST PERSISTENTE (LOCALSTORAGE)
+    // =========================================================================
+
+    const CHECKLIST_STORAGE_KEY = 'lapponia_aurora_checklist_v1';
+
+    function getCheckedState() {
+      try {
+        const raw = localStorage.getItem(CHECKLIST_STORAGE_KEY);
+        return raw ? JSON.parse(raw) : {};
+      } catch (err) {
+        return {};
+      }
+    }
+
+    function saveCheckedState(state) {
+      try {
+        localStorage.setItem(CHECKLIST_STORAGE_KEY, JSON.stringify(state));
+      } catch (err) {
+        // Ignora errori storage in contesti restrittivi
+      }
+    }
+
+    function renderChecklist() {
+      const state = getCheckedState();
+      const container = document.getElementById('checklist-items');
+      let completedCount = 0;
+
+      container.innerHTML = DEFAULT_CHECKLIST.map((item) => {
+        const checked = Boolean(state[item.id]);
+        if (checked) completedCount++;
+        return `
+          <label class="flex items-start gap-3 p-3.5 rounded-2xl bg-arctic-950/75 border ${
+            checked ? 'border-emerald-500/40 bg-emerald-500/5' : 'border-slate-800/90'
+          } cursor-pointer transition select-none">
+            <input type="checkbox" data-check-id="${item.id}" ${checked ? 'checked' : ''} class="mt-0.5 w-4 h-4 accent-emerald-500 rounded cursor-pointer shrink-0" />
+            <span class="text-xs sm:text-sm ${checked ? 'line-through text-slate-400' : 'text-slate-200'} leading-snug">${item.text}</span>
+          </label>
+        `;
+      }).join('');
+
+      const total = DEFAULT_CHECKLIST.length;
+      const pct = total > 0 ? Math.round((completedCount / total) * 100) : 0;
+      document.getElementById('checklist-progress-label').textContent = `${completedCount} / ${total} completate (${pct}%)`;
+      document.getElementById('checklist-progress-bar').style.width = `${pct}%`;
+
+      container.querySelectorAll('input[type="checkbox"]').forEach((cb) => {
+        cb.addEventListener('change', (e) => {
+          const id = e.target.dataset.checkId;
+          const next = getCheckedState();
+          next[id] = e.target.checked;
+          saveCheckedState(next);
+          renderChecklist();
+        });
+      });
+    }
+
+    // =========================================================================
+    // CONDIVISIONE (COMPATIBILE CON IFRAME / TUTTI I DISPOSITIVI)
+    // =========================================================================
+
+    function handleShare() {
+      const summaryText = [
+        'Itinerario Lapponia (Ven 26 – Lun 1)',
+        '• Voli/Auto: Rovaniemi (arrivo 11:50, auto ritiro 12:30 – riconsegna Lun 19:30, volo 22:05)',
+        '• Ven 26 & Sab 27: Cabin at Huskies Farm (nord di Inari, 293 € per 2 ospiti, sauna a legna)',
+        '• Dom 28: Pyhä Igloos (tetto di vetro, 355 €)',
+        '• Lun 1: Parco Nazionale Pyhä-Luosto → rientro a Rovaniemi'
+      ].join('\n');
+
+      if (navigator.share) {
+        navigator.share({
+          title: 'Itinerario Lapponia — Aurora Boreale',
+          text: summaryText
+        }).catch(() => {});
+        return;
+      }
+
+      const tempArea = document.createElement('textarea');
+      tempArea.value = summaryText;
+      tempArea.setAttribute('readonly', '');
+      tempArea.style.position = 'fixed';
+      tempArea.style.left = '-9999px';
+      document.body.appendChild(tempArea);
+      tempArea.select();
+      try {
+        document.execCommand('copy');
+        showToast('Riepilogo itinerario copiato negli appunti!');
+      } catch (err) {
+        showToast('Impossibile copiare automaticamente su questo browser.');
+      }
+      document.body.removeChild(tempArea);
+    }
+
+    // =========================================================================
+    // INIZIALIZZAZIONE
+    // =========================================================================
+
+    window.addEventListener('DOMContentLoaded', () => {
+      lucide.createIcons();
+
+      // Eventi Tab principali
+      document.querySelectorAll('.tab-btn').forEach((btn) => {
+        btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+      });
+
+      // Eventi filtri mappa
+      document.querySelectorAll('.map-filter-btn').forEach((btn) => {
+        btn.addEventListener('click', () => renderMap(btn.dataset.mapDay));
+      });
+
+      // Eventi filtri esperienze
+      document.querySelectorAll('.exp-filter-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          currentExpFilter = btn.dataset.expCat;
+          renderExperiences();
+        });
+      });
+
+      // Reset checklist
+      document.getElementById('reset-checklist-btn').addEventListener('click', () => {
+        saveCheckedState({});
+        renderChecklist();
+        showToast('Checklist ripristinata.');
+      });
+
+      // Condivisione
+      document.getElementById('share-btn').addEventListener('click', handleShare);
+
+      // Render sezioni
+      renderDaysSection();
+      renderExperiences();
+      renderChecklist();
+      initMap();
+    });
+  </script>
+</body>
+</html>
